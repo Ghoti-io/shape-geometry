@@ -255,7 +255,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-fp-contract check-edges check-libm check-libm-o0 check-no-x87 check-gates check-verb-walkers check-corpus-hash check-fuzz-corpus fuzz-replay run-examples
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-fp-contract check-edges check-libm check-libm-o0 check-no-x87 check-gates check-verb-walkers check-corpus-hash check-fuzz-corpus fuzz-replay run-examples check-sanitizer-build
 
 PLANT_JOBS ?= 4
 
@@ -386,6 +386,7 @@ $(HASH_PROBE): tools/corpus-hash.c tests/grid_probe.h src/exact/exact.h $(APP_DI
 .PHONY: run-examples
 .PHONY: check-corpus-hash check-planted check-resvg-stroke check-resvg-zoom
 .PHONY: check-verb-walkers check-fp-contract check-edges check-libm check-libm-o0 check-no-x87 check-gates libver-gen
+.PHONY: check-sanitizer-build
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
 .PHONY: fuzz fuzz-clean check-fuzz-corpus fuzz-replay
@@ -775,6 +776,21 @@ ASAN_REPLAYS := $(foreach f,$(FUZZ_TARGETS),$(ASAN_APP_DIR)/fuzz/replay_$(f)$(EX
 $(ASAN_APP_DIR)/fuzz/replay_%$(EXE_EXTENSION): tests/fuzz/fuzz_%.c tests/fuzz/replay_main.c $(ASAN_ARCHIVE) $(ASAN_FLAGS_STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(ASAN_CFLAGS) $(INCLUDE) -o $@ tests/fuzz/fuzz_$*.c tests/fuzz/replay_main.c $(ASAN_LDFLAGS) $(ASAN_SELF_LIBRARY) $(DEP_LIBS)
+
+# The ASan+UBSan tree is built with its own flags (-O1 and the
+# instrumentation), and with -Werror a warning that only those flags raise
+# fails test-asan while `make test` passes. Nothing else built that tree, so
+# such a warning went unseen until someone ran the sanitizer target. So
+# `make test` builds every ASan+UBSan test program and fuzz replay (library
+# objects, test objects and the link) without running them: running is
+# test-asan's job. Linux only, where the sanitizer is part of the toolchain.
+check-sanitizer-build: ## Fail if the ASan+UBSan test programs stop building
+ifeq ($(OS_NAME), Linux)
+check-sanitizer-build: $(ASAN_TEST_EXECUTABLES) $(ASAN_REPLAYS)
+	@printf 'The ASan+UBSan test programs and fuzz replays build.\n'
+else
+	@printf 'check-sanitizer-build: skipped (Linux only)\n'
+endif
 
 test-asan: $(ASAN_TEST_EXECUTABLES) $(ASAN_REPLAYS) ## Build with ASan+UBSan and run the tests, and the fuzz replays
 	@for test_exe in $(ASAN_TEST_EXECUTABLES); do \
