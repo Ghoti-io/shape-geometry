@@ -22,9 +22,12 @@
  * @file
  *
  * Strokes along circles, ellipses and rounded rectangles against areas and points computed from closed forms: dashed ones
- * (stroke.h, SG21 to SG25), whose cuts may fall within a rounding of a vertex.
+ * (stroke.h, SG21 to SG25), whose cuts may fall within a rounding of a vertex, and ones wider than the curve's radius, whose
+ * body folds.
  *
  * The area of a dash of length `l` whose half width `h` is under the least radius of curvature is `2 h l` (the tube formula).
+ * On a circle every width has a closed form, since a normal runs through the center.  A closed convex curve of area `A` and
+ * length `L` whose half width is at least its inradius covers everything within `h` of it: `A + L h + pi h^2` (Steiner).
  */
 
 #include "../test_helpers.h"
@@ -36,6 +39,7 @@
 
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
 /** The default tolerance, in pixels: how far a boundary may be from the region's. */
 constexpr double kTau = 4.0 / 64.0;
 
@@ -188,6 +192,15 @@ Ring ellipse(double w, double h) {
   return {w, h, w / 2.0, h / 2.0, b * b / a};
 }
 
+/** The body of dash [t0, t1] (angles) of a circle of radius r about (cx, cy) holds the point at radius rho, angle phi. */
+bool on_arc(double phi, double t0, double t1) {
+  double d = std::fmod(phi - t0, 2.0 * kPi);
+  if (d < 0.0) {
+    d += 2.0 * kPi;
+  }
+  return d <= t1 - t0;
+}
+
 } // namespace
 
 TEST(StrokeRings, ACutWithinARoundingOfAVertexIsDrawn) {
@@ -303,6 +316,93 @@ TEST(StrokeRings, ADashOverAHandleOfNoLengthKeepsTheCurvesEnd) {
       const double x = e.x - uy * h * j / 10.0, y = e.y + ux * h * j / 10.0;
       EXPECT_EQ(s.winding(x + ux * 0.075, y + uy * 0.075), 0) << k << " " << j;
       EXPECT_NE(s.winding(x - ux * 0.075, y - uy * 0.075), 0) << k << " " << j;
+    }
+  }
+}
+
+TEST(StrokeRings, AStrokeWiderThanTheCurveIsTheParallelBody) {
+  const double sizes[][2] = {{30, 110}, {60, 220}, {110, 30}, {80, 80}, {20, 20}, {200, 120}, {300, 100}};
+  for (const auto & z : sizes) {
+    Path p;
+    add_round(p, 7.5, 3.25, z[0], z[1], z[0] / 2.0, z[1] / 2.0);
+    const double len = p.length();
+    // from the half width that just covers the middle, where the folds are the least regular, to several times the size
+    for (const double f : {1.0, 1.05, 1.5, 2.0, 4.0, 8.0}) {
+      const double h = f * std::min(z[0], z[1]) / 2.0;
+      const double want = kPi * z[0] * z[1] / 4.0 + len * h + kPi * h * h;
+      const Shape s = polygons(p, butt(2 * h, nullptr, 0.0)); // under the default work budget
+      ASSERT_EQ(s.result, GSHGEOM_OK) << z[0] << "x" << z[1] << " half width " << h;
+      EXPECT_NEAR(s.area(1.0), want, (len + 2.0 * kPi * h) * kTau + 0.05) << z[0] << "x" << z[1] << " half width " << h;
+    }
+    const Shape s = polygons(p, butt(240.0, nullptr, 0.0));
+    ASSERT_EQ(s.result, GSHGEOM_OK) << z[0] << "x" << z[1];
+    EXPECT_NEAR(s.area(1.0), kPi * z[0] * z[1] / 4.0 + len * 120.0 + kPi * 14400.0, (len + 240.0 * kPi) * kTau + 0.05);
+  }
+}
+
+TEST(StrokeRings, ATightBendThatDoesNotFoldIsNotInflated) {
+  // The bend's radius is a little over half the width, so no two normals meet, but a long piece of the curve looks like a fold
+  // until it is split.  Every piece can share its edges with the next, and nothing is widened to cover a seam: the error is
+  // two-sided and cancels along the outline, where an inflated outline is wider than the stroke all along it.
+  const GSHGEOM_Point bends[][3] = {{P(1, 1), P(9, 2), P(2, 2.5)}, {P(1, 1), P(20, 2), P(2, 4)}, {P(1, 1), P(12, 1.5), P(3, 6)},
+      {P(0, 0), P(40, 3), P(0, 8)}, {P(10, 10), P(60, 12), P(12, 40)}};
+  for (const auto & b : bends) {
+    Path p;
+    ASSERT_EQ(gshgeom_path_move_to(p.p, b[0]), GSHGEOM_OK);
+    ASSERT_EQ(gshgeom_path_quadratic_to(p.p, b[1], b[2]), GSHGEOM_OK);
+    // the least radius of curvature of c(t): |c'|^3 / |c' x c''| where c' is square to c''
+    const double ax = b[1].x - b[0].x, ay = b[1].y - b[0].y, ex = b[2].x - b[1].x - ax, ey = b[2].y - b[1].y - ay;
+    const double t = -(ax * ex + ay * ey) / (ex * ex + ey * ey);
+    const double least = 2.0 * std::pow(std::hypot(ax + t * ex, ay + t * ey), 3) / std::fabs(ax * ey - ay * ex);
+    const double len = p.length();
+    for (const double f : {b[2].y < 5.0 ? 0.8 : 0.97, 0.9}) {
+      const Shape s = polygons(p, butt(2.0 * f * least, nullptr, 0.0));
+      ASSERT_EQ(s.result, GSHGEOM_OK);
+      EXPECT_NEAR(s.area(0.015625), 2.0 * f * least * len, len * kTau / 4.0) << b[1].x << " " << f << " of the radius " << least;
+    }
+  }
+}
+
+TEST(StrokeRings, ADashWiderThanItsCirclesRadiusIsItsTwoSectors) {
+  const double cx = 150.0, cy = 160.0;
+  for (const double r : {10.0, 25.0, 40.0}) {
+    for (const double h : {0.9 * r, 0.999 * r, r, 1.001 * r, 1.3 * r, 3.0 * r}) {
+      for (const int n : {2, 3, 5}) {
+        for (const double phase : {0.0, 0.3, 0.77}) {
+          Path p;
+          ASSERT_EQ(gshgeom_path_add_ellipse(p.p, cx, cy, r, r, 0, 0), GSHGEOM_OK);
+          const double turn = 2.0 * kPi / n, on = 0.4 * turn;
+          const double d[2] = {r * on, r * (turn - on)};
+          const Shape s = polygons(p, butt(2 * h, d, phase * r * turn));
+          ASSERT_EQ(s.result, GSHGEOM_OK) << r << " " << h << " " << n;
+          int decided = 0;
+          for (int i = 0; i < 36; i++) {
+            for (int j = 1; j <= 24; j++) {
+              const double phi = 2.0 * kPi * (i + 0.37) / 36.0, rho = (r + h) * j / 22.0;
+              // the region in a neighborhood of the point: decided when it is the same everywhere within 5/64 pixel
+              int in = 0, all = 0;
+              for (int a = 0; a < 9; a++) {
+                const double e = a == 8 ? 0.0 : 5.0 / 64.0, x = rho * std::cos(phi) + e * std::cos(a * kPi / 4.0),
+                             y = rho * std::sin(phi) + e * std::sin(a * kPi / 4.0);
+                const double q = std::hypot(x, y), t = std::atan2(y, x);
+                bool hit = false;
+                for (int k = 0; k <= n; k++) {
+                  const double t0 = (k - phase) * turn;
+                  hit = hit || (std::fabs(q - r) <= h && on_arc(t, t0, t0 + on)) || (q <= h - r && on_arc(t + kPi, t0, t0 + on));
+                }
+                in += hit;
+                all++;
+              }
+              if (in == 0 || in == all) {
+                decided++;
+                ASSERT_EQ(s.winding(cx + rho * std::cos(phi), cy + rho * std::sin(phi)) != 0, in != 0)
+                    << r << " " << h << " " << n << " " << phase << " at " << phi << " " << rho;
+              }
+            }
+          }
+          EXPECT_GT(decided, 550);
+        }
+      }
     }
   }
 }

@@ -57,7 +57,8 @@ TEST(StrokeRegress, AClosedContourWithAMiterClipJoinAndACubicThatTurnsBack) {
   ASSERT_EQ(gshgeom_map_identity(2, &m), GSHGEOM_OK);
   // The quadratic `Q (7, 1) (7, 1)` after the cubic is a line in all but name (its control points are collinear with its ends and in
   // order: stroke.h, SG5), so it strokes as the line to (7, 1); the pin was taken before that rule, when the line was a curve piece.
-  EXPECT_EQ(outline_hash(p, st, m), UINT64_C(0xbb48de9ecbd1e038));
+  // This pin and the next moved when a piece whose offset folds became the patch of its end normals and no longer fans.
+  EXPECT_EQ(outline_hash(p, st, m), UINT64_C(0x424eb781a97bf48c));
   gshgeom_path_destroy(p);
 }
 
@@ -81,7 +82,7 @@ TEST(StrokeRegress, AnArcsJoinBesideACubicThatDoublesBackUnderAShear) {
   GSHGEOM_Map m;
   ASSERT_EQ(gshgeom_map_identity(2, &m), GSHGEOM_OK);
   m.m[0][1] = 0.3;
-  EXPECT_EQ(outline_hash(p, st, m), UINT64_C(0x16470a3a518282f7));
+  EXPECT_EQ(outline_hash(p, st, m), UINT64_C(0x017c8a131ac0eaff));
   gshgeom_path_destroy(p);
 }
 

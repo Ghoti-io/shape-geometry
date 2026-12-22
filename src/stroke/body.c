@@ -29,7 +29,7 @@
  * relative to its start, at the parameter 7/16 (so that no split point lands on
  * 1/2, 1/4 or any other parameter of the form `odd / 2^k`, where a symmetric
  * construction puts a cusp: every split point has an odd numerator over a power
- * of 16), until each piece is accepted as a **band** or as a **fan**, at most
+ * of 16), until each piece is accepted as a **band**, a **fold** or a **fan**, at most
  * ::GSHGEOM_STROKE_MAX_DEPTH levels deep; a piece still refused there is
  * ::GSHGEOM_ERR_LIMIT, never drawn coarser.
  *
@@ -76,9 +76,18 @@
  *    either far from both boundaries has the same winding in both):
  *    `d_in = d_out = delta + corners`.
  *
+ * ## A fold
+ *
+ * When only the curvature bound refuses the band (the stroke is wider than the curve's radius, so its normals meet within
+ * `h`), the region the normals sweep is replaced by the bilinear patch between the two end normals: their quadrilateral, or two
+ * triangles when they cross.  The bound is at fold() below.  It is second order in the piece's extent, where a fan's is first
+ * order, so a stroke of half width `h` costs of the order of `sqrt(h / tolerance)` pieces a turn and not `h / tolerance`.
+ * A long piece of a curve that nowhere folds can be refused in the same way until it is split, so a conforming pass, which an
+ * inflated piece voids, does not try a fold before something else has voided it.
+ *
  * ## A fan
  *
- * When a band is not accepted and the piece is short: `dm` bounds the device
+ * When neither is accepted and the piece is short: `dm` bounds the device
  * distance from the piece's start point to its control points (the piece lies
  * in their hull), and `n0`, `n1` are the normals at the ends (the first and the
  * last coefficient that is not exactly zero: one-sided limits where `c'`
@@ -412,13 +421,10 @@ static int band_analyze(const Seg * sg, const Piece * p, const Know * k, BandInf
 }
 
 /** Try the band as a quadrilateral (polygon mode); returns 1 when emitted (or on an error, in *r), 0 to try something else. */
-static int band(const Seg * sg, const Piece * p, const Know * k, GSHGEOM_Result * r) {
+static int band(const Seg * sg, const BandInfo * bip, GSHGEOM_Result * r) {
   GSHGEOM_SK_Ctx * c = sg->c;
   int n = sg->n;
-  BandInfo bi;
-  if (band_analyze(sg, p, k, &bi) != 1) {
-    return 0;
-  }
+  BandInfo bi = *bip;
   GSHGEOM_SK_Vec * P = bi.P;
   double ep = bi.ep, kappa = bi.kappa, sind = bi.sind;
   GSHGEOM_SK_Vec * u = bi.u;
@@ -738,12 +744,36 @@ static int orient_of(GSHGEOM_SK_Vec a, GSHGEOM_SK_Vec b, GSHGEOM_SK_Vec d) {
   return s;
 }
 
+/**
+ * How far a simple quadrilateral is from its convex hull: a reflex corner's distance from the line of its neighbours, 0 when it
+ * has none.  Infinite when the corners' turns name no side as the inside.
+ */
+static double dent_of(GSHGEOM_SK_Vec a, GSHGEOM_SK_Vec b, GSHGEOM_SK_Vec d, GSHGEOM_SK_Vec e) {
+  const GSHGEOM_SK_Vec v[4] = {a, b, d, e};
+  int turn[4], sum = 0;
+  for (int i = 0; i < 4; i++) {
+    turn[i] = orient_of(v[(i + 3) % 4], v[i], v[(i + 1) % 4]);
+    sum += turn[i];
+  }
+  if (sum == 0) {
+    return 1e300;
+  }
+  double dent = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (turn[i] * sum < 0) {
+      GSHGEOM_SK_Vec base = gshgeom_sk_sub(v[(i + 1) % 4], v[(i + 3) % 4]), to = gshgeom_sk_sub(v[i], v[(i + 3) % 4]);
+      dent = max2(dent, fabs_(gshgeom_sk_cross(base, to)) / gshgeom_sk_norm(base) * UP);
+    }
+  }
+  return dent;
+}
+
 /*
  * The piece of a fold as polygons (curve mode; SG37), where the offset folds and no band is simple.  The region the
  * normals of the piece sweep is the image of `F(u, lambda) = c(u) + lambda n(u)` over `[0, 1] x [-h, h]`; the bilinear
  * patch `B` through the four corners `L0 R0 L1 R1` (the ends of the two end normals) is the union of the segments
  * from `(1-s) L0 + s L1` to `(1-s) R0 + s R1`: the quadrilateral `L0 L1 R1 R0` when the end normals do not cross, and the
- * two lobes `L0 L1 X` and `R1 R0 X` (`X` where they cross) when they do.  For each `lambda`, `F(u, lambda)` is within
+ * two lobes `L0 L1 X` and `R1 R0 X` (`X` where they cross) when they do, to within the `gap` that fold() below proves.  For each `lambda`, `F(u, lambda)` is within
  * `sup |F_uu| / 8` of its chord, so the two images are within `(sup |c''| + h sup |n''|) / 8` of each other,
  * point for point: the bound of second_bound(), second order in the piece's extent however the offset folds.  The
  * piece is written as positively wound triangles, so the nonzero fill is their union.
@@ -771,15 +801,20 @@ static int chord_curve(const Seg * sg, const Piece * p, const BandInfo * bip, GS
   GSHGEOM_SK_Vec R0 = gshgeom_sk_add(sg->anchor, gshgeom_sk_lin(c, gshgeom_sk_sub(P0, hn0)));
   GSHGEOM_SK_Vec L1 = gshgeom_sk_add(sg->anchor, gshgeom_sk_lin(c, gshgeom_sk_add(P1, hn1)));
   GSHGEOM_SK_Vec R1 = gshgeom_sk_add(sg->anchor, gshgeom_sk_lin(c, gshgeom_sk_sub(P1, hn1)));
-  if ((*r = gshgeom_skc_flush_run(c)) != GSHGEOM_OK) {
-    return 1;
-  }
   int s1 = orient_of(L0, R0, L1), s2 = orient_of(L0, R0, R1), s3 = orient_of(L1, R1, L0), s4 = orient_of(L1, R1, R0);
   if (s1 * s2 < 0 && s3 * s4 < 0) {
     /* the end normals cross at X: the lobes */
     GSHGEOM_SK_Vec e0 = gshgeom_sk_sub(R0, L0), e1 = gshgeom_sk_sub(R1, L1);
     double den = gshgeom_sk_cross(e0, e1);
-    GSHGEOM_SK_Vec X = gshgeom_sk_add(L0, gshgeom_sk_scale(gshgeom_sk_cross(gshgeom_sk_sub(L1, L0), e1) / den, e0));
+    double at0 = gshgeom_sk_cross(gshgeom_sk_sub(L1, L0), e1) / den, at1 = gshgeom_sk_cross(gshgeom_sk_sub(L1, L0), e0) / den;
+    double gap = 0.25 * fabs_(at0 - at1) * gshgeom_sk_norm(gshgeom_sk_sub(e0, e1)) * UP;
+    if (!gshgeom_sk_fits(c, d + gap, d)) {
+      return 0;
+    }
+    GSHGEOM_SK_Vec X = gshgeom_sk_add(L0, gshgeom_sk_scale(at0, e0));
+    if ((*r = gshgeom_skc_flush_run(c)) != GSHGEOM_OK) {
+      return 1;
+    }
     *r = triangle(c, X, L0, L1);
     if (*r == GSHGEOM_OK) {
       *r = triangle(c, X, R1, R0);
@@ -787,6 +822,12 @@ static int chord_curve(const Seg * sg, const Piece * p, const BandInfo * bip, GS
     return 1;
   }
   /* the quadrilateral, as the two triangles of the diagonal that lies inside it */
+  if (!gshgeom_sk_fits(c, d + dent_of(L0, L1, R1, R0), d)) {
+    return 0;
+  }
+  if ((*r = gshgeom_skc_flush_run(c)) != GSHGEOM_OK) {
+    return 1;
+  }
   int a1 = orient_of(L0, L1, R1), a2 = orient_of(L0, R1, R0);
   if (a1 * a2 > 0 || (a1 == 0 && a2 == 0)) {
     *r = triangle(c, L0, L1, R1);
@@ -799,6 +840,78 @@ static int chord_curve(const Seg * sg, const Piece * p, const BandInfo * bip, GS
       *r = triangle(c, L1, R0, L0);
     }
   }
+  return 1;
+}
+
+/*
+ * The piece of a fold as inflated polygons (polygon mode), where the normals of a piece meet within `h` and no band is
+ * accepted.  As in chord_curve(), the piece's region `P` is the image of `F(u, lambda) = c(u) + lambda n(u)`, and the image
+ * `B` of the bilinear patch through the ends `L0 R0`, `L1 R1` of its two end normals is within `d2 = sup |F_uu| / 8` of it,
+ * point for point.  `B` is the union of the segments from `(1-s) L0 + s L1` to `(1-s) R0 + s R1`, and it covers every point its
+ * boundary `L0 L1 R1 R0` winds about.  The edges `L0 L1` and `R0 R1` do not cross: with both cones a quarter turn no chord of
+ * the piece is parallel to a mean of two of its normals.  Two cases are left, told apart exactly on the computed corners:
+ *
+ *  - **The end normals cross**, at `X = L0 + a e0 = L1 + b e1` (`e0 = R0 - L0`, `e1 = R1 - L1`).  The boundary winds about the
+ *    lobes `L0 L1 X` and `R1 R0 X`, so `B` contains them.  Segment `s` meets `e0` at the coordinate `a + (1-s)(b-a)` and
+ *    `e1` at `b + s(a-b)`, both between `a` and `b`, so on the lobes' sides; between those two points it runs outside the lobes,
+ *    along the base of a triangle with its apex at `X` whose other sides are the lobes'.  The base holds the point
+ *    `Z = X + s(1-s)(b-a)(e0-e1)`, and the parallel to `X Z` through any point of the base meets one of those sides within
+ *    `|X - Z|`.  So `B` is within `q = |a-b| |e0-e1| / 4` of the lobes, second order in the piece's extent: `d_in = d2 + q`,
+ *    `d_out = d2`.
+ *  - **They do not**: the boundary is a simple quadrilateral and `B` lies between it and the hull of the four corners.  The hull
+ *    is the quadrilateral, or, with a reflex corner, is within that corner's distance from the line of its neighbours
+ *    (`dent`) of it: `d_in = d2`, `d_out = d2 + dent`.
+ *
+ * Returns 1 when the piece was emitted (or on an error, in *r), 0 to try something else.
+ */
+static int fold(const Seg * sg, const Piece * p, const BandInfo * bi, GSHGEOM_Result * r) {
+  GSHGEOM_SK_Ctx * c = sg->c;
+  int n = sg->n;
+  double h = c->h;
+  double G[6], m;
+  if (!bounds_g(p, n, bi, G, &m)) {
+    return 0;
+  }
+  double d2 = second_bound(G, m, h) / 8.0 * UP;
+  double corner = c->norm * (bi->ep + h * max2(bi->beta[0], bi->beta[bi->m - 1]) * 1.1) * UP;
+  if (!gshgeom_sk_fits(c, d2 * c->norm + corner, d2 * c->norm + corner)) {
+    return 0;
+  }
+  GSHGEOM_SK_Vec hn0 = gshgeom_sk_scale(h, gshgeom_sk_left(bi->u[0]));
+  GSHGEOM_SK_Vec hn1 = gshgeom_sk_scale(h, gshgeom_sk_left(bi->u[bi->m - 1]));
+  /* the boundary in order: L0 L1 R1 R0 */
+  GSHGEOM_SK_Vec q[4] = {gshgeom_sk_add(bi->P[0], hn0), gshgeom_sk_add(bi->P[n], hn1), gshgeom_sk_sub(bi->P[n], hn1),
+      gshgeom_sk_sub(bi->P[0], hn0)};
+  GSHGEOM_SK_Vec v[4];
+  double big = 0.0;
+  for (int i = 0; i < 4; i++) {
+    v[i] = gshgeom_sk_add(sg->anchor, gshgeom_sk_lin(c, q[i]));
+    big = max2(big, mag(q[i].x, q[i].y));
+  }
+  if (orient_of(v[0], v[3], v[1]) * orient_of(v[0], v[3], v[2]) < 0 && orient_of(v[1], v[2], v[0]) * orient_of(v[1], v[2], v[3]) < 0) {
+    GSHGEOM_SK_Vec e0 = gshgeom_sk_sub(q[3], q[0]), e1 = gshgeom_sk_sub(q[2], q[1]), g = gshgeom_sk_sub(q[1], q[0]);
+    double den = gshgeom_sk_cross(e0, e1), a = gshgeom_sk_cross(g, e1) / den, b = gshgeom_sk_cross(g, e0) / den;
+    /* the crossing's own error: a few roundings of the corners' size, over the sine of the angle the normals cross at (a den of
+     * zero makes it infinite or a NaN, which no budget takes) */
+    double xe = 64.0 * U * (big + 2.0 * h) * (4.0 * h * h / fabs_(den));
+    double qd = 0.25 * fabs_(a - b) * gshgeom_sk_norm(gshgeom_sk_sub(e0, e1)) * UP;
+    double d_out = ((d2 + xe) * c->norm + corner) * UP, d_in = d_out + qd * c->norm * UP;
+    if (!gshgeom_sk_fits(c, d_in, d_out)) {
+      return 0;
+    }
+    GSHGEOM_SK_Vec X = gshgeom_sk_add(q[0], gshgeom_sk_scale(a, e0));
+    GSHGEOM_SK_Vec left[3] = {X, q[0], q[1]}, right[3] = {X, q[2], q[3]};
+    *r = gshgeom_sk_emit(c, sg->anchor, left, 3, d_in, d_out);
+    if (*r == GSHGEOM_OK) {
+      *r = gshgeom_sk_emit(c, sg->anchor, right, 3, d_in, d_out);
+    }
+    return 1;
+  }
+  double d_in = (d2 * c->norm + corner) * UP, d_out = (d_in + dent_of(v[0], v[1], v[2], v[3])) * UP;
+  if (!gshgeom_sk_fits(c, d_in, d_out)) {
+    return 0;
+  }
+  *r = gshgeom_sk_emit(c, sg->anchor, q, 4, d_in, d_out);
   return 1;
 }
 
@@ -948,16 +1061,16 @@ static GSHGEOM_Result piece(const Seg * sg, const Piece * p, int depth) {
   Know k;
   know(p, sg->n, &k);
   GSHGEOM_Result r = GSHGEOM_OK;
+  BandInfo bi;
+  int st = band_analyze(sg, p, &k, &bi);
   if (sg->c->cv) {
-    BandInfo bi;
-    int st = band_analyze(sg, p, &k, &bi);
     if (st == 1 && p->has0 && p->has1 && band_curve(sg, p, &bi, &r)) {
       return r;
     }
     if (st == 2 && p->has0 && p->has1 && chord_curve(sg, p, &bi, &r)) {
       return r;
     }
-  } else if (band(sg, p, &k, &r)) {
+  } else if ((st == 1 && band(sg, &bi, &r)) || (st == 2 && (!sg->c->conform || sg->c->inflated) && fold(sg, p, &bi, &r))) {
     return r;
   }
   if (fan(sg, p, &k, &r)) {

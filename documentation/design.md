@@ -662,7 +662,12 @@ circular sectors drawn as the control polygons of halved rational quadratic arcs
 7/16 until each piece is a **band** (both cones of its hodograph narrower than a
 quarter turn, its curvature bound times `h` below the cosine of the cone's width,
 so no two normals meet and each rail is a graph over its chord within
-`(lambda / 2) sin(alpha)`) or a **fan** (a short piece: the double sector of its
+`(lambda / 2) sin(alpha)`), a **fold** (a piece whose normals do meet within `h`, as
+on every curve of a radius below half the width: the bilinear patch between its two
+end normals, written as their quadrilateral or as two triangles when they cross,
+within a bound second order in the piece's extent, so that the pieces a turn needs
+grow as `sqrt(h / tolerance)`; it is inflated, so the pass whose pieces share their
+edges does not try it until another piece has voided that pass) or a **fan** (a short piece: the double sector of its
 normal cone about its start, or a disc when its end normals are nearly opposite,
 which is how a cusp gets its disc). Errors of the doubles are carried with every
 coefficient. A piece still refused after 64 splits is `ERR_LIMIT`, never drawn
@@ -786,7 +791,8 @@ lowering in exact rationals; `test_dash.cpp` compares them bit for bit and check
 the dash across the start at exact points. `tests/unit/test_stroke_rings.cpp` sweeps
 dashes over circles, ellipses and rounded rectangles, with phases that put a cut from
 1e-15 to 1e-3 pixel from a vertex, against the area `2 h l` of a dash of length `l` and
-points beside its ends.
+points beside its ends; and strokes wider than the radius, against the area of the
+parallel body of an ellipse and the two sectors a dash of a circle covers.
 
 **DXF simple linetypes** (SG30, `gshgeom_stroke_dashes_from_dxf`). A pattern is a
 list of elements (DXF group 49): a positive value is a dash with the pen down for
@@ -955,7 +961,10 @@ each piece is a **band**, a **fold** or a **fan**:
   bilinear patch through the four ends of the two end normals is within
   `sup |F_uu| / 8 = (G[2] + h F[2]) / 8` of it, point for point, and that patch is
   the quadrilateral of the end normals, or two lobes (the triangles at the point
-  where they cross) when they cross. It is written as positively wound triangles, so
+  where they cross) when they cross, to within a distance that is counted with it: the
+  normals between the two cross each at a point of its own, `|a - b| |e0 - e1| / 4` at
+  most from the lobes (`e0`, `e1` the end normals, crossing at the fractions `a` and
+  `b` of their lengths). It is written as positively wound triangles, so
   the nonzero fill is their union. The error is second order in the piece's
   extent however the offset folds, which is what keeps a tight bend of a wide stroke
   from costing the first power of the tolerance.
