@@ -69,6 +69,16 @@ typedef struct GSHGEOM_SK_Seg {
   int vtx_class;         ///< The vertex at this segment's start, against the segment before it: 0 a turn, 1 smooth, 2 a reversal.
 } GSHGEOM_SK_Seg;
 
+/**
+ * The control points of a piece cut out of a segment (dash.c), relative to the piece's own start.  The piece's points in
+ * GSHGEOM_SK_Seg::p are rounded where they lie, so in a piece not much longer than that rounding (a cut beside a vertex)
+ * their differences are noise; these differences are as accurate, relative to the piece's length, however short it is.
+ */
+typedef struct GSHGEOM_SK_Cut {
+  GSHGEOM_SK_Vec rel[4]; ///< `p[i] - p[0]`, the first zero.
+  double w[4];           ///< The weights that go with them.
+} GSHGEOM_SK_Cut;
+
 /** One subpath as SG5 reads it (expand.c). */
 typedef struct GSHGEOM_SK_Sub {
   size_t first_seg;          ///< Its first segment with extent in the segment array.
@@ -524,8 +534,8 @@ GSHGEOM_Result gshgeom_skc_add_band(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Band * 
 
 /* --- body.c ----------------------------------------------------------------- */
 
-/** The body of one segment with extent (SG6). */
-GSHGEOM_Result gshgeom_sk_body(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Seg * s);
+/** The body of one segment with extent (SG6); for a piece cut out of a segment, @p cut has its shape (NULL otherwise). */
+GSHGEOM_Result gshgeom_sk_body(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Seg * s, const GSHGEOM_SK_Cut * cut);
 
 /* --- vector helpers --------------------------------------------------------- */
 

@@ -975,7 +975,7 @@ static GSHGEOM_Result piece(const Seg * sg, const Piece * p, int depth) {
   return r;
 }
 
-GSHGEOM_Result gshgeom_sk_body(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Seg * s) {
+GSHGEOM_Result gshgeom_sk_body(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Seg * s, const GSHGEOM_SK_Cut * cut) {
   GSHGEOM_SK_Vec o = s->p[0];
   Seg sg;
   sg.c = c;
@@ -983,6 +983,15 @@ GSHGEOM_Result gshgeom_sk_body(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Seg * s) {
   GSHGEOM_Result r = gshgeom_sk_anchor(c, o, &sg.anchor);
   if (r != GSHGEOM_OK) {
     return r;
+  }
+  GSHGEOM_SK_Seg own;
+  if (cut) {
+    /* only the anchor is where the piece lies: its shape is the cut's differences, never those of its rounded points */
+    own = *s;
+    memcpy(own.p, cut->rel, sizeof own.p);
+    memcpy(own.w, cut->w, sizeof own.w);
+    s = &own;
+    o = s->p[0];
   }
   if (s->n == 1) {
     GSHGEOM_SK_Vec a = gshgeom_sk_sub(s->p[1], o);

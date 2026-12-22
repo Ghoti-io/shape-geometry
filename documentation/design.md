@@ -713,7 +713,13 @@ segment and a parameter through the measured table (a boundary is the later
 segment's, the end of a subpath the last segment's); the piece of a segment
 between two parameters is cut by de Casteljau in homogeneous coordinates, the
 outer end points copied bit for bit, so a piece that keeps an end of its segment
-keeps that vertex exactly. The join at a vertex strictly inside a dash is decided
+keeps that vertex exactly. Those points say where the piece lies and not what shape
+it has: a boundary often falls within a rounding of a vertex (a pattern fitted to a
+circle puts one at every quarter turn), and the piece between them is as short as the
+rounding of its own points, whose differences then point anywhere or vanish. The
+body is therefore built from the piece's differences computed as such (`cut_shape`:
+`b - a` times blossoms of the segment's own differences), which are accurate relative
+to the piece however short it is. The join at a vertex strictly inside a dash is decided
 from the two original segments that meet there (SG22), never from the cut
 pieces, whose computed control points would show a smooth vertex as a tiny turn;
 a cap's direction at a cut is the hodograph of the original segment at the
@@ -777,7 +783,10 @@ segments, dots, the dash across the start) and the matrix of
 curve kind, closed and open subpaths, every join and cap, both scopes, both width
 spaces and alignment. `tools/gen-dash-vectors.py` states the positions and the DXF
 lowering in exact rationals; `test_dash.cpp` compares them bit for bit and checks
-the dash across the start at exact points.
+the dash across the start at exact points. `tests/unit/test_stroke_rings.cpp` sweeps
+dashes over circles, ellipses and rounded rectangles, with phases that put a cut from
+1e-15 to 1e-3 pixel from a vertex, against the area `2 h l` of a dash of length `l` and
+points beside its ends.
 
 **DXF simple linetypes** (SG30, `gshgeom_stroke_dashes_from_dxf`). A pattern is a
 list of elements (DXF group 49): a positive value is a dash with the pen down for

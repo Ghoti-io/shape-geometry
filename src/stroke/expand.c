@@ -537,7 +537,7 @@ GSHGEOM_Result gshgeom_sk_solid_sub(GSHGEOM_SK_Ctx * c, const GSHGEOM_SK_Reader 
     r = gshgeom_sk_cap(c, seg[0].p[0], gshgeom_sk_scale(-1.0, d));
   }
   for (size_t k = 0; k < n && r == GSHGEOM_OK; k++) {
-    r = gshgeom_sk_body(c, &seg[k]);
+    r = gshgeom_sk_body(c, &seg[k], NULL);
     if (r == GSHGEOM_OK && k + 1 < n) {
       if (!seg[k + 1].seam) { /* a boundary between two pieces of one arc is not a vertex (AR13) */
         r = gshgeom_sk_join(c, &seg[k], &seg[k + 1]);

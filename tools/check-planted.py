@@ -1602,6 +1602,7 @@ SKX = "src/stroke/dxf.c"
 STD = ["testDash"]
 STK = ["testStroke"]
 STM = ["testStroke_matrix"]
+STR = ["testStroke_rings"]
 STO = ["testStroke", "testStroke_matrix"]
 STROKE_PLANTS = [
     # SG1 to SG3: the parameters
@@ -1762,6 +1763,9 @@ STROKE_PLANTS = [
     ('sk-dash-dir-end-at-start', "src", SKD, '  if (t <= 0.0) {\n    (void)gshgeom_sk_start_dir(s, &d);\n    return d;\n  }\n  if (t >= 1.0) {\n    (void)gshgeom_sk_end_dir(s, &d);\n    return d;\n  }\n', '  if (t <= 0.0) {\n    (void)gshgeom_sk_end_dir(s, &d);\n    return d;\n  }\n  if (t >= 1.0) {\n    (void)gshgeom_sk_end_dir(s, &d);\n    return d;\n  }\n', STM),
     ('sk-dash-split-weights', "src", SKD, '        W[i] = u * W[i] + t * W[i + 1];\n', '        W[i] = W[i];\n', STM),
     ('sk-dash-cut-at-half', "src", SKD, '    double u = a > 0.0 ? (b - a) / (1.0 - a) : b;\n', '    double u = b;\n', STM),
+    ('sk-dash-cut-shape-unused', "src", SKB, '  if (cut) {\n', '  if (cut && s->n < 0) {\n', STR),
+    ('sk-dash-cut-blossom-short', "src", SKD, 'double t = lev <= nb ? b : a, u = 1.0 - t;', 'double t = lev < nb ? b : a, u = 1.0 - t;', STR),
+    ('sk-dash-cut-weights-dropped', "src", SKD, '(ex - qx * ew) / wj, (ey - qy * ew) / wj', 'ex / wj, ey / wj', STR),
     ('sk-dash-gate-removed', "src", SKD, '  if (!(eps * c->norm <= 0x1p-20)) {\n', '  (void)eps;\n  if (0) {\n', STO),
     ('sk-dash-gate-measurer-term', "src", SKD, 'double eps = (0x1p-46 * poly', 'double eps = (0x1p-60 * poly', STO),
     ('sk-dash-measure-loose', "src", SKD, 'GSHGEOM_MEASURE_TOLERANCE_MIN, &D->m', 'GSHGEOM_MEASURE_TOLERANCE_MAX, &D->m', STM),

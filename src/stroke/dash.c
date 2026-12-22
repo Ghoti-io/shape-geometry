@@ -317,8 +317,63 @@ static int piece_ok(const Seg * s) {
   return any;
 }
 
-/** The sub-curve of a segment between the parameters a < b; 0 when it has no extent after the cut. */
-static int piece(const Seg * s, double a, double b, Seg * out) {
+/** The blossom of m Bernstein values (degree m - 1) at `m - 1 - nb` arguments a and nb arguments b. */
+static double blossom(const double * v, int m, double a, double b, int nb) {
+  double x[4];
+  for (int i = 0; i < m; i++) {
+    x[i] = v[i];
+  }
+  for (int lev = 1; lev < m; lev++) {
+    double t = lev <= nb ? b : a, u = 1.0 - t;
+    for (int i = 0; i + lev < m; i++) {
+      x[i] = u * x[i] + t * x[i + 1];
+    }
+  }
+  return x[0];
+}
+
+/**
+ * The shape of the sub-curve of @p s between the parameters a < b (GSHGEOM_SK_Cut).  Control point j of the sub-curve is the
+ * blossom of the homogeneous curve at n - j arguments a and j arguments b, and two that differ in one argument differ by
+ * `b - a` times the blossom of the control points' differences at the arguments they share.  So the piece's differences are
+ * sums of such products and carry the factor `b - a` exactly, where subtracting its rounded points would lose them.  Two
+ * control points of the segment that coincide at the end the piece keeps coincide in the piece.
+ */
+static void cut_shape(const Seg * s, double a, double b, GSHGEOM_SK_Cut * cut) {
+  int n = s->n;
+  double x[4], y[4], w[4], dx[4], dy[4], dw[4];
+  for (int i = 0; i <= n; i++) {
+    w[i] = s->rational ? s->w[i] : 1.0;
+    x[i] = w[i] * (s->p[i].x - s->p[0].x);
+    y[i] = w[i] * (s->p[i].y - s->p[0].y);
+  }
+  for (int i = 0; i < n; i++) {
+    /* the points' own difference: exact to one rounding of itself for a polynomial kind */
+    dx[i] = s->rational ? x[i + 1] - x[i] : s->p[i + 1].x - s->p[i].x;
+    dy[i] = s->rational ? y[i + 1] - y[i] : s->p[i + 1].y - s->p[i].y;
+    dw[i] = w[i + 1] - w[i];
+  }
+  double w0 = blossom(w, n + 1, a, b, 0);
+  double qx = blossom(x, n + 1, a, b, 0) / w0, qy = blossom(y, n + 1, a, b, 0) / w0;
+  double ex = 0.0, ey = 0.0, ew = 0.0;
+  memset(cut, 0, sizeof *cut);
+  cut->w[0] = w0;
+  for (int j = 1; j <= n; j++) {
+    ex += (b - a) * blossom(dx, n, a, b, j - 1);
+    ey += (b - a) * blossom(dy, n, a, b, j - 1);
+    ew += (b - a) * blossom(dw, n, a, b, j - 1);
+    double wj = w0 + ew;
+    cut->w[j] = wj;
+    cut->rel[j] = gshgeom_sk_v((ex - qx * ew) / wj, (ey - qy * ew) / wj);
+  }
+}
+
+/**
+ * The sub-curve of a segment between the parameters a < b, and its shape in @p cut (`*is_cut` 0 for the whole segment, which
+ * needs none); 0 when it has no extent after the cut.
+ */
+static int piece(const Seg * s, double a, double b, Seg * out, GSHGEOM_SK_Cut * cut, int * is_cut) {
+  *is_cut = 0;
   if (a <= 0.0 && b >= 1.0) {
     *out = *s;
     return piece_ok(s);
@@ -341,6 +396,12 @@ static int piece(const Seg * s, double a, double b, Seg * out) {
     }
   }
   *out = cur;
+  if (!piece_ok(&cur)) {
+    return 0;
+  }
+  cut_shape(s, a > 0.0 ? a : 0.0, b < 1.0 ? b : 1.0, cut);
+  *is_cut = 1;
+  memcpy(cur.p, cut->rel, sizeof cur.p);
   return piece_ok(&cur);
 }
 
@@ -519,8 +580,10 @@ static GSHGEOM_Result emit_run(const Cb * cb, size_t k0, double t0, size_t k1, d
   size_t j0 = 0;
   double ta = t0, tb = t1;
   Seg first, lastp;
+  GSHGEOM_SK_Cut cut0, cut1;
+  int is0 = 0, is1 = 0;
   for (;;) {
-    if (piece(&segs[f + (r0 + j0) % N], ta, m == 1 ? tb : 1.0, &first)) {
+    if (piece(&segs[f + (r0 + j0) % N], ta, m == 1 ? tb : 1.0, &first, &cut0, &is0)) {
       break;
     }
     if (m == 1) {
@@ -534,7 +597,7 @@ static GSHGEOM_Result emit_run(const Cb * cb, size_t k0, double t0, size_t k1, d
     lastp = first;
   } else {
     for (;;) {
-      if (piece(&segs[f + (r0 + j0 + m - 1) % N], 0.0, tb, &lastp)) {
+      if (piece(&segs[f + (r0 + j0 + m - 1) % N], 0.0, tb, &lastp, &cut1, &is1)) {
         break;
       }
       m--;
@@ -549,7 +612,13 @@ static GSHGEOM_Result emit_run(const Cb * cb, size_t k0, double t0, size_t k1, d
   GSHGEOM_Result r = gshgeom_sk_cap(c, first.p[0], gshgeom_sk_scale(-1.0, seg_dir(&segs[kfirst], ta)));
   for (size_t jj = 0; jj < m && r == GSHGEOM_OK; jj++) {
     size_t k = f + (r0 + j0 + jj) % N;
-    r = gshgeom_sk_body(c, jj == 0 ? &first : (jj == m - 1 ? &lastp : &segs[k]));
+    if (jj == 0) {
+      r = gshgeom_sk_body(c, &first, is0 ? &cut0 : NULL);
+    } else if (jj == m - 1) {
+      r = gshgeom_sk_body(c, &lastp, is1 ? &cut1 : NULL);
+    } else {
+      r = gshgeom_sk_body(c, &segs[k], NULL);
+    }
     if (r == GSHGEOM_OK && jj + 1 < m && !segs[f + (r0 + j0 + jj + 1) % N].seam) {
       r = gshgeom_sk_join(c, &segs[k], &segs[f + (r0 + j0 + jj + 1) % N]);
     }
