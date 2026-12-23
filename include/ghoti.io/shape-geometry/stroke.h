@@ -46,15 +46,10 @@
  * of the centerline as the integer flattener makes it at the tolerance, measured in model space (through the inverse of the
  * map's linear part), a closed subpath's closing line included.  **SW4** The region is the union over the points of the
  * centerline of the disc of radius `width f(s) / 2` (local width: the image of that disc under the map's linear part), which for
- * a polyline is the union over its pieces of the convex hull of the two end discs, so that joins and caps are round.  **SW5** (A profile
- * once needed round joins and caps, no dashes and center alignment; SW10 to SW13 define the rest, and nothing is refused for them now.)  **SW6** A disc is
+ * a polyline is the union over its pieces of the convex hull of the two end discs, so that joins and caps are round.  **SW5** Every
+ * join, cap, dash pattern and alignment may be used with a profile; SW10 to SW13 define those other than round joins and caps.  **SW6** A disc is
  * the inscribed polygon whose side count keeps it within half the tolerance of the disc.  **SW7** The outline has a body, and SW13's aligned and clip parts.  **SW8** A subpath of one point is a disc of `f(0)` unless `degenerate` omits it.  **SW9** Width 0, and a
  * singular map, are SG14 and SG15.  **SW10** With a join or a cap that is not round the region is built from trapezoids (the end
- * radii of a piece cut at the stops, offset along the whole segment's normals), SG8's joins and SG7's caps at the radius there, on the
- * flattened centerline, a constant profile being the stroke without one.  **SW11** Dashes cut the flattened centerline by SG19 to SG25 and
- * each dash is stroked with the profile's positions unchanged.  **SW12** Position is model arc length, dash distance is the width space's
- * unit.  **SW13** Inside and outside alignment make the aligned part at twice the width.  **SW14** The curve form draws the polygon
- * outline as lines at the lattice's tolerance (`LIMIT` below 1/32 pixel); a hatch's pen may carry a profile (each piece from its start).  **SW10** With a join or a cap that is not round the region is built from trapezoids (the end
  * radii of a piece cut at the stops, offset along the whole segment's normals), SG8's joins and SG7's caps at the radius there, on the
  * flattened centerline, a constant profile being the stroke without one.  **SW11** Dashes cut the flattened centerline by SG19 to SG25 and
  * each dash is stroked with the profile's positions unchanged.  **SW12** Position is model arc length, dash distance is the width space's
