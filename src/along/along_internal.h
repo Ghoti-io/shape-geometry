@@ -21,8 +21,9 @@
 /**
  * @file
  *
- * The measured path's seam for the tests (internal): ::gshgeom_measured_create, also reporting the units of the work budget
- * (the limits' `max_work`) that the refinement spent.  Not installed and not part of the interface; the tests link the archive.
+ * The measured path's internal seams: ::gshgeom_measured_create, also reporting the units of the work budget (the limits'
+ * `max_work`) that the refinement spent (for the tests), and ::gshgeom_measured_at, also reporting what its solve took (for the
+ * dash walk).  Not installed and not part of the interface; the tests link the archive.
  */
 
 #ifndef GHOTI_IO_GSHGEOM_ALONG_INTERNAL_H
@@ -42,6 +43,13 @@ extern "C" {
  */
 GSHGEOM_Result gshgeom_measured_create_counted(const GSHGEOM_Allocator * alloc, const GSHGEOM_Limits * limits,
     const GSHGEOM_Path * path, double tolerance, GSHGEOM_Measured ** out, uint64_t * work);
+
+/**
+ * ::gshgeom_measured_at, also writing to @p iterations the steps its solve for the parameter took (0 on a line and at the ends of a
+ * row, at most 64), which is what the stroke's dash walk charges to its budget.
+ */
+GSHGEOM_Result gshgeom_measured_at_counted(
+    const GSHGEOM_Measured * measured, double s, GSHGEOM_Measured_Frame * out, unsigned * iterations);
 
 #ifdef __cplusplus
 }

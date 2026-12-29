@@ -49,6 +49,8 @@
 
 #include <ghoti.io/shape-geometry/along.h>
 
+#include "../along/along_internal.h"
+
 /** The remainder of x >= 0 modulo s > 0, exactly (+ - * only; no libm). */
 static double mod_pos(double x, double s) {
   if (x < s) {
@@ -490,6 +492,16 @@ typedef struct Cb {
   double held_end;   ///< where the first piece ends, held until the last dash
 } Cb;
 
+/** Count the units of a distance query, and charge what is past the free ones (at most one query's, so at most 900). */
+static GSHGEOM_Result charge_query(GSHGEOM_SK_Ctx * c, uint64_t units) {
+  c->dash.query_units += units;
+  if (c->dash.query_units <= GSHGEOM_SK_QUERY_FREE) {
+    return GSHGEOM_OK;
+  }
+  const uint64_t over = c->dash.query_units - GSHGEOM_SK_QUERY_FREE;
+  return gshgeom_sk_charge(c, over < units ? over : units);
+}
+
 /** The segment and parameter at a distance (SG20): a boundary belongs to the later segment, the end to the last. */
 static GSHGEOM_Result locate(const Cb * cb, double s, size_t * k, double * t) {
   const Sub * sub = &cb->rd->subs[cb->sub];
@@ -505,7 +517,8 @@ static GSHGEOM_Result locate(const Cb * cb, double s, size_t * k, double * t) {
     return GSHGEOM_OK;
   }
   GSHGEOM_Measured_Frame fr;
-  if (gshgeom_measured_at(cb->c->dash.m, s, &fr) != GSHGEOM_OK) {
+  unsigned iterations = 0;
+  if (gshgeom_measured_at_counted(cb->c->dash.m, s, &fr, &iterations) != GSHGEOM_OK) {
     return GSHGEOM_ERR_INTERNAL;
   }
   size_t el = fr.element, pc = fr.piece;
@@ -530,6 +543,11 @@ static GSHGEOM_Result locate(const Cb * cb, double s, size_t * k, double * t) {
   }
   if (lo > last || cb->rd->segs[lo].elem != el) {
     return GSHGEOM_ERR_INTERNAL;
+  }
+  const uint64_t step = cb->rd->segs[lo].rational ? GSHGEOM_SK_W_SOLVE_RATIONAL : GSHGEOM_SK_W_SOLVE;
+  GSHGEOM_Result charged = charge_query(cb->c, GSHGEOM_SK_W_QUERY + step * iterations);
+  if (charged != GSHGEOM_OK) {
+    return charged;
   }
   *k = lo;
   *t = fr.t;

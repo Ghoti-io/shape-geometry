@@ -3592,6 +3592,13 @@ wb("wb-sk-core-uncharged", "src/stroke/emit.c", "  GSHGEOM_Result charged = gshg
 wb("wb-sk-candidates-uncharged", "src/stroke/emit.c", "  charged = gshgeom_sk_charge(c, m * GSHGEOM_SK_W_CAND);", "  charged = GSHGEOM_OK;")
 wb("wb-sk-conform-uncharged", "src/stroke/emit.c", "  GSHGEOM_Result r = gshgeom_sk_charge(c, n * GSHGEOM_SK_W_CONFORM);", "  GSHGEOM_Result r = GSHGEOM_OK;")
 wb("wb-sk-core-charged-once-not-per-vertex", "src/stroke/emit.c", "  GSHGEOM_Result charged = gshgeom_sk_charge(c, n * GSHGEOM_SK_W_CORE);", "  GSHGEOM_Result charged = gshgeom_sk_charge(c, GSHGEOM_SK_W_CORE);")
+# the stroke: the distance queries of the dash walk
+SKD_WB = "src/stroke/dash.c"
+wb("wb-sk-query-uncharged", SKD_WB, "  return gshgeom_sk_charge(c, over < units ? over : units);", "  return over ? GSHGEOM_OK : GSHGEOM_ERR_INTERNAL;")
+wb("wb-sk-query-solve-not-counted", "src/along/along.c", "    ++*iterations;\n", "")
+wb("wb-sk-query-all-free", SKD_WB, "  if (c->dash.query_units <= GSHGEOM_SK_QUERY_FREE) {", "  if (c->dash.query_units <= UINT64_MAX) {")
+wb("wb-sk-query-none-free", SKD_WB, "  if (c->dash.query_units <= GSHGEOM_SK_QUERY_FREE) {", "  if (c->dash.query_units == 0) {")
+wb("wb-sk-query-rational-as-polynomial", SKD_WB, "cb->rd->segs[lo].rational ? GSHGEOM_SK_W_SOLVE_RATIONAL : GSHGEOM_SK_W_SOLVE;", "GSHGEOM_SK_W_SOLVE;")
 # the hatch
 wb("wb-hx-limit-not-read", HX, "    if (limits_in->max_work) {\n      limits.max_work = limits_in->max_work;\n    }\n", "")
 wb("wb-hx-sweep-uncharged", HX, "      r = hatch_charge(&work_left, (uint64_t)np / HATCH_SWEEP_POINTS);\n      if (r != GSHGEOM_OK) {\n        break;\n      }\n", "")

@@ -561,7 +561,7 @@ GSHGEOM_Result gshgeom_measured_subpath(const GSHGEOM_Measured * m, size_t index
  * target strictly inside (0, row.len): Newton's method inside a bracket, the
  * midpoint whenever the step leaves it or the speed vanishes, to 2^-52 of the
  * row's length or 64 steps. */
-static double solve(const Hom * h, const Row * row, double target) {
+static double solve(const Hom * h, const Row * row, double target, unsigned * iterations) {
   double lo = row->t0;
   double hi = row->t1;
   double u = lo + (hi - lo) * (target / row->len);
@@ -570,6 +570,7 @@ static double solve(const Hom * h, const Row * row, double target) {
   }
   double stop = row->len * 0x1p-52;
   for (int iteration = 0; iteration < 64; iteration++) {
+    ++*iterations;
     double f = gl(h, row->t0, u) - target;
     if (dabs(f) <= stop) {
       return u;
@@ -637,7 +638,7 @@ static int tangent(const Hom * h, double u, double out[3]) {
 }
 
 static GSHGEOM_Result query(const GSHGEOM_Measured * m, double s, int clamp,
-    GSHGEOM_Measured_Frame * out) {
+    GSHGEOM_Measured_Frame * out, unsigned * iterations) {
   if (!m || !out || !is_finite(s) || !m->has_origin) {
     return GSHGEOM_ERR_INVALID;
   }
@@ -683,7 +684,7 @@ static GSHGEOM_Result query(const GSHGEOM_Measured * m, double s, int clamp,
   } else if (seg->curve.kind == GSHGEOM_CURVE_LINE) {
     u = target / row->len;
   } else {
-    u = solve(&h, row, target);
+    u = solve(&h, row, target, iterations);
   }
   if (gshgeom_curve_eval(&seg->curve, u, &f.point) != GSHGEOM_OK) {
     return GSHGEOM_ERR_INTERNAL;
@@ -708,12 +709,20 @@ static GSHGEOM_Result query(const GSHGEOM_Measured * m, double s, int clamp,
 
 GSHGEOM_Result gshgeom_measured_at(
     const GSHGEOM_Measured * m, double s, GSHGEOM_Measured_Frame * out) {
-  return query(m, s, 0, out);
+  unsigned iterations = 0;
+  return query(m, s, 0, out, &iterations);
+}
+
+GSHGEOM_Result gshgeom_measured_at_counted(
+    const GSHGEOM_Measured * m, double s, GSHGEOM_Measured_Frame * out, unsigned * iterations) {
+  *iterations = 0;
+  return query(m, s, 0, out, iterations);
 }
 
 GSHGEOM_Result gshgeom_measured_at_clamped(
     const GSHGEOM_Measured * m, double s, GSHGEOM_Measured_Frame * out) {
-  return query(m, s, 1, out);
+  unsigned iterations = 0;
+  return query(m, s, 1, out, &iterations);
 }
 
 /* ---------------------------------------------------------------------- */

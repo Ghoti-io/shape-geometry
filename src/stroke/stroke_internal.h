@@ -164,6 +164,7 @@ typedef struct GSHGEOM_SK_Dash {
   size_t msub;                ///< The next measured subpath.
   size_t steps;               ///< Pattern entries visited so far.
   size_t pieces;              ///< Dashes handed out so far.
+  uint64_t query_units;       ///< What the distance queries have cost, charged or free (::GSHGEOM_SK_QUERY_FREE).
   double phase0;              ///< The reduced offset (per subpath).
 } GSHGEOM_SK_Dash;
 
@@ -352,6 +353,20 @@ GSHGEOM_Result gshgeom_sk_anchor(const GSHGEOM_SK_Ctx * c, GSHGEOM_SK_Vec o, GSH
 #define GSHGEOM_SK_W_CAND 1u
 /** A core vertex of a conforming piece: the same hull, and the snap of each hull vertex to the lattice. */
 #define GSHGEOM_SK_W_CONFORM 4u
+
+/*
+ * A dash's ends are found by distance on the measured path, and on a curve that is a Newton solve, each step an eight-point
+ * quadrature: more than the ring of a short dash costs, and nothing else counts it (a butt-capped dot draws nothing at all).
+ * The first ::GSHGEOM_SK_QUERY_FREE units of these queries in a pass are free, so that a stroke of ordinary length spends what
+ * it did when they were not counted.
+ */
+/** A distance query: the search of the table, the point and the tangent. */
+#define GSHGEOM_SK_W_QUERY 2u
+/** A step of its solve for the parameter, on a polynomial curve and on a rational one (whose speed costs twice as much). */
+#define GSHGEOM_SK_W_SOLVE 7u
+#define GSHGEOM_SK_W_SOLVE_RATIONAL 14u
+/** The units of distance queries that are not charged. */
+#define GSHGEOM_SK_QUERY_FREE ((uint64_t)1 << 20)
 
 /**
  * Spend @p units of the call's work budget (the limits' `max_work`).  The refusal is made before the work it pays for, so a

@@ -565,6 +565,58 @@ TEST(WorkBudgetStroke, TheBoundaryIsExactAndTheAnswerAtItIsTheAnswerWithoutABudg
 
 // A round cap is an approximating piece, so the first, conforming pass finds an inflated piece and the stroke is drawn again with
 // every piece inflated: the budget is the call's, over both passes.
+// A dash's ends are found by distance, on a curve by a solve that costs more than a short dash's ring does: a dot that draws nothing
+// (a zero-length dash with butt caps) costs only that.  The first 2^20 units of these queries are free, and the rest is charged.
+// Before they were counted, a path of such dots spent nothing and ran for as long as max_dash_steps let it (seconds).
+TEST(WorkBudgetStroke, TheDistanceQueriesOfADashWalkAreCharged) {
+  GSHGEOM_SKIP_UNDER_VALGRIND();
+  const double dashes[2] = {0.0, 4.0};
+  GSHGEOM_Stroke s = make_stroke(1, GSHGEOM_STROKE_JOIN_MITER, GSHGEOM_STROKE_CAP_BUTT);
+  s.dashes = dashes;
+  s.dash_count = 2;
+  // a quadrant of radius r is 1.5708 r long, so each path holds about 0.39 r dots
+  auto arc = [](double r, bool rational) {
+    GSHGEOM_Path * p = nullptr;
+    EXPECT_EQ(gshgeom_path_create(nullptr, nullptr, 2, &p), GSHGEOM_OK);
+    EXPECT_EQ(gshgeom_path_move_to(p, P(r, 0)), GSHGEOM_OK);
+    if (rational) {
+      const double w[3] = {1.0, std::sqrt(0.5), 1.0};
+      EXPECT_EQ(gshgeom_path_rational_quadratic_to(p, P(r, r), P(0, r), w), GSHGEOM_OK);
+    } else {
+      const double k = 0.5522847498 * r;
+      EXPECT_EQ(gshgeom_path_cubic_to(p, P(r, k), P(k, r), P(0, r)), GSHGEOM_OK);
+    }
+    return p;
+  };
+  struct {
+    double radius;
+    bool rational;
+    uint64_t work;
+  } const cases[] = {
+      {50000, false, 0}, // about 20 thousand dots: inside the free units
+      {150000, false, 541021},
+      {150000, true, 2402716},
+  };
+  const GSHGEOM_Limits max = with_work(UINT64_MAX);
+  for (const auto & c : cases) {
+    GSHGEOM_Path * p = arc(c.radius, c.rational);
+    const Expand free_run = expand(p, s, &max);
+    ASSERT_EQ(free_run.result, GSHGEOM_OK) << c.radius;
+    EXPECT_EQ(free_run.work, c.work) << c.radius << " " << c.rational;
+    if (free_run.work) {
+      const GSHGEOM_Limits at = with_work(free_run.work);
+      EXPECT_EQ(expand(p, s, &at).result, GSHGEOM_OK);
+      const GSHGEOM_Limits below = with_work(free_run.work - 1);
+      EXPECT_EQ(expand(p, s, &below).result, GSHGEOM_ERR_LIMIT);
+    }
+    gshgeom_path_destroy(p);
+  }
+  // past the default: refused, though nothing would have been drawn
+  GSHGEOM_Path * p = arc(1000000, false);
+  EXPECT_EQ(expand(p, s, nullptr).result, GSHGEOM_ERR_LIMIT);
+  gshgeom_path_destroy(p);
+}
+
 TEST(WorkBudgetStroke, ADrawnTwiceStrokeSpendsOneBudgetOverBothPasses) {
   GSHGEOM_Path * p = line_path(100);
   const GSHGEOM_Stroke round = make_stroke(40, GSHGEOM_STROKE_JOIN_ROUND, GSHGEOM_STROKE_CAP_ROUND);

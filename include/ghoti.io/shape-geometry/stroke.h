@@ -568,8 +568,9 @@ GSHGEOM_API GSHGEOM_Result gshgeom_stroke_expand(const GSHGEOM_Path * centerline
  * @param tolerance  `tau`, in 26.6 units; at least ::GSHGEOM_FLATTEN_MIN_TOLERANCE.
  * @param alloc      The allocator; NULL for the default.
  * @param limits     `max_points` bounds each part, and `max_work` the work of the expansion: a point of an arc, a vertex of each piece
- *   that is hulled and rounded, and a piece of a curve below its first two levels are charged (documentation/design.md,
- *   "Work budget"), over every pass of the call; NULL for the defaults.
+ *   that is hulled and rounded, a piece of a curve below its first two levels and, past an allowance, the search for where each
+ *   dash of a dashed stroke starts and ends are charged (documentation/design.md, "The work budget"), over every pass of the call;
+ *   NULL for the defaults.
  * @param out        Receives the outline, only on success; free it with
  *   ::gshgeom_stroke_outline_destroy.
  * @return ::GSHGEOM_OK (a not-invertible map and width 0 included);

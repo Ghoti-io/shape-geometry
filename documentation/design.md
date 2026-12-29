@@ -1453,6 +1453,7 @@ structure; `gshgeom_limits_default` fills it in, as it does the counts.
 |---|---|---|
 | `gshgeom_measured_create`, `gshgeom_measured_curve_length` | 256 for each subdivision of a quadrature panel beyond the first rule of its curve, charged before the two halves are evaluated (64 evaluations of the speed, each 0.3 to 0.5 microsecond for a rational curve: 4 units each) | 0.1 to 0.12 microsecond a unit |
 | `gshgeom_stroke_expand` and the variants (`_with_tolerance`, the curve outlines of `stroke_curves.h`), and so the stroke of a hatch | 1 for each point of an arc ring (`gshgeom_sk_arc`); 4 for each core vertex and 1 for each candidate vertex of an inflated piece (`gshgeom_sk_emit`: the sort, the monotone chain with exact orientations, the eight octagon candidates about each hull vertex and their hull); 4 for each core vertex of a conforming piece (`gshgeom_sk_emit_conform`: the hull and the snap of each vertex to the lattice); 8 for each curve piece visited in the split of a curve | 0.06 to 0.08 microsecond a unit on rings, 0.06 on curve pieces |
+| the distance queries of a dashed stroke (where a dash starts and ends) | 2 for each query of the measured path and 7 for each step of its solve for the parameter (14 on a rational curve; a line needs none), past the first 2^20 units of queries of a pass | 0.1 microsecond a unit |
 | `gshgeom_hatch_pieces` and the variants | for each line, one unit for each 16 points of the flattened region, after the first 256 units, and 3 for each step of its dash walk (estimated from the lengths: `n` entries a period over the span of the line), after the first 256 units | 0.1 microsecond a unit |
 
 The charge is made **before** the work it pays for, so a call never waits for more than the budget; and **exactly**: a call that
@@ -1480,6 +1481,17 @@ and `make fuzz FUZZ_ARGS=-report_slow_units=2` reports exactly those two seeds a
 the corpus to `REPLAY_MAX_SECONDS` of native time (2 seconds, three times the slowest seed), and the ASan replays to
 `ASAN_REPLAY_MAX_SECONDS` (15 seconds, five times the slowest of the ASan+UBSan replays of the four seeds, 0.8 to 3.1 seconds).
 
+**The distance queries of a dashed stroke.** A dash's ends are distances along the measured centerline, and each is found by
+`gshgeom_measured_at`, on a curve a Newton solve of about four eight-point quadratures: 2 to 6 microseconds, where the ring of a short
+dash is charged for less than one and a zero-length dash with butt caps draws, and so was charged, nothing. Until the queries were
+counted, a small path with one control point 10^7 away took 3 seconds to be refused, and dots along a long rational arc ran 27 seconds
+and succeeded. The first 2^20 units of queries are free (about 35,000 queries on cubics), so that a stroke of ordinary length spends what
+it did before; past that they are charged, after the query that made them (a query is bounded, at under 900 units). A dashed stroke of
+lines is not refused any earlier for it (its rings reach the budget first; dots that draw nothing do past about 2.6 million). One of
+curves is: with butt caps at about 85,000 dashes on cubics and 50,000 on rational arcs, where it was 500,000 and took 3 to 8 seconds.
+The measured path of a dashed stroke is made under its own `max_work` (the first row of the table), so a call's worst refusal is that and
+the expansion's.
+
 **How it composes with the counts.** Independent caps: a call is refused by whichever is met first, and every refusal is
 `ERR_LIMIT`. The row limit still bounds the measured table's size and `max_points` a stroke's parts. What changed is that a caller
 who sets the counts to what it can hold no longer also needs them to protect its time, and a caller who wants less time than the default
@@ -1495,7 +1507,7 @@ elements and `max_elements` (4 Mi by default) bounds it; a caller who wants a ti
 | Loop | Bounded by |
 |---|---|
 | `along.c` `refine` (adaptive Gauss-Legendre) | `max_work` since this budget (it was bounded by `max_points` rows only: 66 s); the depth is at most `GSHGEOM_MEASURE_MAX_DEPTH` (52) |
-| `along.c` `solve` (Newton on a row), `tangent` (derivatives) | a constant: 64 iterations of one row, 5 derivatives |
+| `along.c` `solve` (Newton on a row), `tangent` (derivatives) | a constant a query: 64 iterations of one row, 5 derivatives.  The stroke's dash walk makes two queries a dash, so there they are charged to `max_work` ("The distance queries of a dashed stroke") |
 | `hatch.c` the lines of a region (`pieces_core`) | `max_lines` for the count, and `max_work` for their cost: each line reads every point of the region (4 to 8 nanoseconds a point) so lines times points was unbounded in time (64 Ki lines times 4 Mi points); charged since this budget |
 | `hatch.c` the dash walk of a line | `max_dash_steps` for each line (16.8 Mi steps, about 5 seconds, at the default) and, over all the lines, `max_work` since this budget (3 units a step) |
 | `hatch.c` the pieces of a hatch | `max_elements / 2` pieces, each pushed in constant time |
