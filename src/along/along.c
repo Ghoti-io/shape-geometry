@@ -74,6 +74,10 @@ typedef struct {
   int rational;
   double c[3][4]; /* c[axis][i]: the numerator coefficients */
   double d[4];    /* the denominator coefficients (rational only) */
+  /* The first differences of the two, which every evaluation of the speed
+   * takes: formed once, by load. */
+  double dc[3][3];
+  double dd[3];
 } Hom;
 
 /* A finite double: v - v is zero for every finite v. */
@@ -100,6 +104,12 @@ static void load(const GSHGEOM_Curve * curve, Hom * h) {
       h->c[a][i] = h->rational ? curve->w[i] * v : v;
     }
     h->d[i] = h->rational ? curve->w[i] : 1.0;
+  }
+  for (int i = 0; i < h->n; i++) {
+    for (int a = 0; a < h->dim; a++) {
+      h->dc[a][i] = h->c[a][i + 1] - h->c[a][i];
+    }
+    h->dd[i] = h->d[i + 1] - h->d[i];
   }
 }
 
@@ -174,16 +184,24 @@ static void e_derivative(const Hom * h, int k, double t, double e[3]) {
   }
 }
 
-/* The speed |B'(t)|. */
+/* The speed |B'(t)|: the magnitude of E (e_derivative at order 0, from the
+ * differences load formed, the same bits), over D^2 for a rational curve. */
 static double speed(const Hom * h, double t) {
-  double e[3];
-  e_derivative(h, 0, t, e);
-  double m = mag(h->dim, e);
+  double e[3] = {0.0, 0.0, 0.0};
+  const int m = h->n - 1;
+  const double degree = (double)h->n;
   if (!h->rational) {
-    return m;
+    for (int a = 0; a < h->dim; a++) {
+      e[a] = degree * bez(h->dc[a], m, t);
+    }
+    return mag(h->dim, e);
   }
-  double d = bez(h->d, h->n, t);
-  return m / (d * d);
+  const double d = bez(h->d, h->n, t);
+  const double d1 = degree * bez(h->dd, m, t);
+  for (int a = 0; a < h->dim; a++) {
+    e[a] = degree * bez(h->dc[a], m, t) * d - bez(h->c[a], h->n, t) * d1;
+  }
+  return mag(h->dim, e) / (d * d);
 }
 
 /* The integral of the speed over [a, b] by the eight-point rule. */
@@ -620,7 +638,7 @@ static double e_scale(const Hom * h) {
 static int tangent(const Hom * h, double u, double out[3]) {
   double thr = e_scale(h) * 0x1p-48;
   for (int k = 0; k <= 4; k++) {
-    double e[3];
+    double e[3] = {0.0, 0.0, 0.0};
     e_derivative(h, k, u, e);
     double m = mag(h->dim, e);
     if (m > thr) {

@@ -515,7 +515,9 @@ std::vector<StrokeCase> stroke_cases() {
   v.push_back({"a polyline of round joins", zigzag_path(60), make_stroke(6, GSHGEOM_STROKE_JOIN_ROUND, GSHGEOM_STROKE_CAP_ROUND), {}, 4230});
   v.push_back({"a polyline of miter joins", zigzag_path(60), make_stroke(6, GSHGEOM_STROKE_JOIN_MITER, GSHGEOM_STROKE_CAP_SQUARE), {}, 1936});
   v.push_back({"a cubic", curve_path(), make_stroke(10, GSHGEOM_STROKE_JOIN_ROUND, GSHGEOM_STROKE_CAP_ROUND), {}, 6540});
-  v.push_back({"round dots along a line", line_path(300), make_stroke(4, GSHGEOM_STROKE_JOIN_ROUND, GSHGEOM_STROKE_CAP_ROUND), {0.0, 3.0}, 103756});
+  // The first dot is an inflated piece, so the conforming pass stops there: the call spends that one dot and the drawn pass, not
+  // the hundred dots twice over.
+  v.push_back({"round dots along a line", line_path(300), make_stroke(4, GSHGEOM_STROKE_JOIN_ROUND, GSHGEOM_STROKE_CAP_ROUND), {0.0, 3.0}, 52206});
   return v;
 }
 

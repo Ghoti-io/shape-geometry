@@ -781,14 +781,14 @@ static GSHGEOM_Result expand_core(const GSHGEOM_Path * centerline, const GSHGEOM
       }
     }
   }
-  if (r != GSHGEOM_OK) {
-    EXPAND_FAIL(r);
-  }
   if (c.inflated) {
     /* an inflated piece among conforming ones leaves hairline gaps along the seams it shares with them: draw it all again
-     * with every piece inflated */
+     * with every piece inflated.  The pass stopped at that piece (gshgeom_sk_emit), whatever result that left. */
     *redo = 1;
     EXPAND_FAIL(GSHGEOM_OK);
+  }
+  if (r != GSHGEOM_OK) {
+    EXPAND_FAIL(r);
   }
   EXPAND_DONE(GSHGEOM_STROKE_DRAWN);
 #undef EXPAND_FAIL

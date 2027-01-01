@@ -129,6 +129,7 @@
 #include "../core/grow.h"
 #include "../flatten/flatten_internal.h"
 #include "stroke_internal.h"
+#include "../orient/filter_internal.h"
 
 #include <string.h>
 
@@ -225,6 +226,11 @@ static int orient(GSHGEOM_SK_Vec a, GSHGEOM_SK_Vec b, GSHGEOM_SK_Vec c) {
   GSHGEOM_Point q = {b.x, b.y, 0.0};
   GSHGEOM_Point r = {c.x, c.y, 0.0};
   int s = 0;
+  /* the hulls take nearly every sign from the predicate's filter, which needs no call; what it does not decide is the
+   * predicate's */
+  if (all_small2(p, q, r) && filter2_small(p, q, r, &s)) {
+    return s;
+  }
   (void)gshgeom_orient2d(p, q, r, &s); /* finite by (a); the predicate only refuses a non-finite input */
   return s;
 }
@@ -300,7 +306,10 @@ GSHGEOM_Result gshgeom_sk_emit(GSHGEOM_SK_Ctx * c, GSHGEOM_SK_Vec anchor, const 
     return charged;
   }
   if (c->conform && !c->cv) {
-    c->inflated = 1; /* the pieces beside this one are conforming and do not overlap it: the pass is void */
+    /* The pieces beside this one are conforming and do not overlap it: the pass is void, and nothing more of it is built.
+     * The result only unwinds the pass; expand_core reads `inflated` before any result. */
+    c->inflated = 1;
+    return GSHGEOM_ERR_INTERNAL;
   }
   if (n > SIZE_MAX / 32) {
     return GSHGEOM_ERR_OOM;

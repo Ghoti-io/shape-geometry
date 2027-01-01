@@ -1464,8 +1464,9 @@ it, and checks both sides of the boundary, and that the outline or table at W is
 **What it is a function of.** The units are counted from decisions the library makes in integers and in doubles that are the same
 bits on every target (the quadrature's accept test, the number of points of a ring, the hull), so an input is refused on every target
 or on none. It is a function of the call alone: nothing is kept between calls, a refused call leaves nothing, and a call made after a
-refusal or beside another spends what it would have spent alone. A stroke that is drawn twice (the first, conforming pass found an
-inflated piece, which every round cap is) spends one budget over both passes; the combined hatch entries (`gshgeom_hatch_expand` and
+refusal or beside another spends what it would have spent alone. A stroke that is drawn twice (the first, conforming pass met a
+piece that has to be inflated, which every round cap is) spends one budget over both passes, the first of which stops at that piece and builds nothing
+after it; the combined hatch entries (`gshgeom_hatch_expand` and
 its variants) spend one budget over the pieces and their stroke (the second stage is handed what the first left, and at least one unit,
 since 0 would be the default), while `gshgeom_hatch_pieces` followed by `gshgeom_hatch_expand_pieces` is two calls and has two budgets.
 A consumer that caches an outline keyed by the stroke (the CPU renderer's cache) is unaffected for the same reason: whether a stroke
