@@ -79,3 +79,11 @@ layout-paint|src/far.c|path_clamped|updated|an arc that is near is appended as t
 layout-paint|src/math.c|glaypaint__text_math|confirmed|counts elements only (gshgeom_path_element_count), to leave out a shape that is empty; an arc is one element (AR16)|shape-geometry:tests/unit/test_walkers.cpp:Walkers.ElementCountCountsAnArcOnce
 layout-paint|tests/unit/test_far.cpp|*|updated|feeds the trim rounded rectangles, whose corners are arcs, and reads each back through gshgeom_path_arc|layout-paint:tests/unit/test_far.cpp:Far.RoundCornersNearAreKeptAndFarOnesAreNot
 layout-paint|tests/unit/test_math.cpp|*|support|counts the elements of shapes that are empty; arcs are fed to the walkers by test_far.cpp and shape-geometry's test_walkers.cpp|-
+pdf-scene|src/write/sink.c|report_curves|updated|the element readback refuses an arc, which is taken as one and reported as written as cubics (AR15)|pdf-scene:tests/unit/test_write.cpp:Write.AnArcWrittenAsCubicsIsReported
+pdf-scene|src/write/sink.c|has_dot|updated|reads the path with its arcs lowered, so that a subpath after an arc is still looked at (AR15)|pdf-scene:tests/unit/test_write.cpp:Write.ADotAfterAnArcIsStillDrawn
+pdf-scene|src/write/sink.c|write_centerline|unreachable|given only a path gpdfw_lower made, which holds no arc|pdf-scene:tests/unit/test_write.cpp:Write.AnArcWrittenAsCubicsIsReported
+pdf-scene|src/write/content.c|gpdfw_path|unreachable|every caller gives it a lowered path; an element it cannot write fails the page|pdf-scene:tests/unit/test_write.cpp:Write.AnArcWrittenAsCubicsIsReported
+pdf-scene|src/write/sink.c|clip_unit,fill_path,stroke_outline|confirmed|counts elements only (gshgeom_path_element_count); an arc is one element (AR16)|shape-geometry:tests/unit/test_walkers.cpp:Walkers.ElementCountCountsAnArcOnce
+pdf-scene|src/render/render.c|end_path,paint_run|confirmed|counts elements only (gshgeom_path_element_count); an arc is one element (AR16)|shape-geometry:tests/unit/test_walkers.cpp:Walkers.ElementCountCountsAnArcOnce
+pdf-scene|src/render/render.c|outline_in_user_space|unreachable|reads a glyph run's outlines, which come from a font: lines and curves, never an arc|shape-geometry:tests/unit/test_walkers.cpp:Walkers.PathElementBoundsHashDumpCopyEqualAndVerbKnowTheArc
+pdf-scene|tools/planted.json|*|support|the planted defects quote source lines that name verbs|-
